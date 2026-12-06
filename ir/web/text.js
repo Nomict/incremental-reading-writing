@@ -95,6 +95,60 @@ function linkPendingExtract(placeholder, nid) {
 }
 
 
+// Takes an extract: reads the selection, then highlights it at once, marked
+// with a placeholder that is later pointed at the new note or taken off again
+// (cancelPendingExtract). Returns the text; empty when nothing is selected, in
+// which case nothing is highlighted.
+function beginExtract(plain, bgColor, textColor, placeholder) {
+    var sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed) {
+        return "";
+    }
+    var text = plain ? getPlainText() : getHtmlText();
+    if (!text || !sel.toString().trim()) {
+        return text || "";
+    }
+    highlight(bgColor, textColor, placeholder);
+    return text;
+}
+
+
+// Takes back the highlight of an extract that was never made: each marked
+// element is replaced by its contents, and so is a text colour the highlight
+// put inside it, or around it when that wrapper held nothing else.
+function cancelPendingExtract(placeholder) {
+    var marked = document.querySelectorAll('[data-ir-extract="' + placeholder + '"]');
+    for (var i = 0; i < marked.length; i++) {
+        var el = marked[i];
+        var inner = el.querySelectorAll("font[color]");
+        for (var j = 0; j < inner.length; j++) {
+            unwrap(inner[j]);
+        }
+        var parent = el.parentElement;
+        var onlyChild = parent && parent.childNodes.length === 1;
+        unwrap(el);
+        if (onlyChild && parent.tagName === "FONT" && parent.attributes.length === 1 &&
+                parent.hasAttribute("color")) {
+            unwrap(parent);
+        }
+    }
+    return marked.length;
+}
+
+
+function unwrap(el) {
+    var parent = el.parentNode;
+    if (!parent) {
+        return;
+    }
+    while (el.firstChild) {
+        parent.insertBefore(el.firstChild, el);
+    }
+    parent.removeChild(el);
+    parent.normalize();
+}
+
+
 function highlight(bgColor, textColor, link) {
     if (!window.getSelection) {
         return;

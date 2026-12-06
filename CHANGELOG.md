@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The table of contents remembers whether it was collapsed.
 
 ### Fixed
+- Extracting left no highlight while the text was being edited during review
+  (Edit Field During Review): the extract dialog took focus, the card was
+  redrawn, and the selection was gone. The highlight now goes on as the text is
+  taken, and comes off again if the extract is cancelled.
 - The shortcut legend, table of contents, scroll keys and text commands stopped
   working after the first IR card of a session.
 - The arrow and page keys scrolled once for every IR card seen so far.
