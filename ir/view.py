@@ -21,8 +21,13 @@ from aqt import gui_hooks, mw
 
 from .edit_shortcuts import shortcutsJson
 from .legend import legendJson
+from .links import linkedNoteIds, plainTitle, scriptJson, sourceSearch
 from .settings import SettingsManager
 from .util import isIrCard, loadFile, viewingIrText
+
+# A text with more linked extracts than this only gets titles for the first
+# ones; the rest still link, under a generic label.
+MAX_EXTRACT_TITLES = 200
 
 
 class ViewManager:
@@ -35,6 +40,7 @@ class ViewManager:
         self._tocScript = loadFile("web", "table_of_contents.js")
         self._legendScript = loadFile("web", "shortcut_legend.js")
         self._editShortcutsScript = loadFile("web", "edit_shortcuts.js")
+        self._extractLinksScript = loadFile("web", "extract_links.js")
         self._zoomFactor = 1
 
         gui_hooks.state_did_change.append(self.resetZoom)
@@ -114,6 +120,8 @@ class ViewManager:
             js += f"IR_EDIT_SHORTCUTS = {shortcutsJson(self._settings)};\n"
             js += self._editShortcutsScript
 
+            js += self._extractLinksJs(card)
+
             if self._settings["legendEnabled"]:
                 js += f"IR_LEGEND = {legendJson(self._settings)};\n"
                 js += self._legendScript
@@ -131,6 +139,8 @@ PAGE_SCROLL_FACTOR = {self._settings["pageScrollFactor"]};
             # nothing on a reviewer that has not seen one.
             js += (
                 "if (window.__irLegendRemove) { window.__irLegendRemove(); }"
+                "if (window.__irTocRemove) { window.__irTocRemove(); }"
+                "if (window.__irExtractLinksHide) { window.__irExtractLinksHide(); }"
                 # Padding reserved for the panels has to go with them.
                 "if (window.IRGutters) { window.IRGutters.reset(); }"
             )
@@ -139,6 +149,51 @@ PAGE_SCROLL_FACTOR = {self._settings["pageScrollFactor"]};
             html += "<script id='ir-script'>" + js + "</script>"
 
         return html
+
+    def _noteTitle(self, note) -> str:
+        fields = dict(note.items())
+        title = plainTitle(fields.get(self._settings["titleField"], ""))
+        if not title:
+            title = plainTitle(fields.get(self._settings["textField"], ""), 50)
+        return title
+
+    def _extractLinksJs(self, card: Card) -> str:
+        """The data behind the links to and from this card's extracts.
+
+        Lookups that fail leave a link without a title rather than break the
+        card: none of this is needed to read it.
+        """
+        extracts = {}
+        source = None
+        sourceTitle = ""
+
+        try:
+            note = card.note()
+            text = dict(note.items()).get(self._settings["textField"], "")
+
+            for nid in linkedNoteIds(text)[:MAX_EXTRACT_TITLES]:
+                try:
+                    extracts[str(nid)] = self._noteTitle(mw.col.get_note(nid))
+                except Exception:  # pylint: disable=broad-except
+                    # The extract has been deleted since.
+                    extracts[str(nid)] = None
+
+            # The source predates its extract. Copies of the same highlight
+            # can turn up in later extracts of the source, but those are all
+            # newer, so the oldest match is the one it came from.
+            older = [nid for nid in mw.col.find_notes(sourceSearch(note.id)) if nid < note.id]
+            if older:
+                source = int(min(older))
+                sourceTitle = self._noteTitle(mw.col.get_note(source))
+        except Exception:  # pylint: disable=broad-except
+            pass
+
+        return (
+            f"IR_EXTRACTS = {scriptJson(extracts)};\n"
+            f"IR_EXTRACT_SOURCE = {scriptJson(source)};\n"
+            f"IR_EXTRACT_SOURCE_TITLE = {scriptJson(sourceTitle)};\n"
+            + self._extractLinksScript
+        )
 
     def _saveScroll(self, _event=None):
         if viewingIrText() and mw.reviewer.card is not None:

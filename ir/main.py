@@ -29,10 +29,11 @@ from .about import showAbout
 from .edit_shortcuts import QUICK_KIND, parseCommand
 from .gui import SettingsDialog
 from .importer.importer import Importer
+from .links import parseOpenCommand
 from .schedule import Scheduler
 from .settings import SettingsManager
 from .text import TextManager
-from .util import addMenuItem, isIrCard, loadFile
+from .util import addMenuItem, isIrCard, loadFile, showBrowser
 from .view import ViewManager
 
 
@@ -116,6 +117,12 @@ class ReadingManager:
         """
         if not isinstance(context, Reviewer):
             return handled
+
+        # A link between an extract and its source was followed.
+        linked = parseOpenCommand(message)
+        if linked is not None:
+            showBrowser(linked)
+            return (True, None)
 
         parsed = parseCommand(message)
         if parsed is None:

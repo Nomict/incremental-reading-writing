@@ -35,19 +35,29 @@ function getMovementFactor(keyCode) {
     }
 }
 
-document.addEventListener("keydown", (e) => {
-    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(e.code)) {
-        let currentPos = window.pageYOffset;
+// This script runs again for every IR card in the same window, so the listener
+// is added once: one per card made every key press scroll once for each card
+// read so far.
+if (!window.__irScrollKeys) {
+    window.__irScrollKeys = true;
+    document.addEventListener("keydown", (e) => {
+        // Stays installed after leaving IR cards, so it checks it is on one.
+        if (!document.querySelector(".ir-text")) {
+            return;
+        }
+        if (["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(e.code)) {
+            let currentPos = window.pageYOffset;
 
-        let movementSize = window.innerHeight * getMovementFactor(e.code);
-        let newPos = currentPos + movementSize;
-        newPos = Math.max(newPos, 0);
-        newPos = Math.min(newPos, document.body.scrollHeight);
+            let movementSize = window.innerHeight * getMovementFactor(e.code);
+            let newPos = currentPos + movementSize;
+            newPos = Math.max(newPos, 0);
+            newPos = Math.min(newPos, document.body.scrollHeight);
 
-        window.scrollTo(0, newPos);
+            window.scrollTo(0, newPos);
 
-        e.preventDefault();
-    }
-});
+            e.preventDefault();
+        }
+    });
+}
 
 onUpdateHook.push(restoreScroll);
