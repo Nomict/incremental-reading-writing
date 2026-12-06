@@ -36,7 +36,66 @@ function inEditableHost(sel) {
 }
 
 
-function highlight(bgColor, textColor) {
+// The text nodes a range actually covers, with at least one character of each
+// inside it. A range that ends at offset 0 of a node, or starts at the very end
+// of one, touches that node without selecting any of it.
+function selectedTextNodes(range) {
+    var root = range.commonAncestorContainer;
+    if (root.nodeType === 3) {
+        return range.toString() ? [root] : [];
+    }
+    var nodes = [];
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+        if (!range.intersectsNode(node) || !node.data.trim()) {
+            continue;
+        }
+        if (node === range.endContainer && range.endOffset === 0) {
+            continue;
+        }
+        if (node === range.startContainer && range.startOffset >= node.data.length) {
+            continue;
+        }
+        nodes.push(node);
+    }
+    return nodes;
+}
+
+
+// Marks the highlight just applied as the trace of an extract, so it can lead
+// to the note that was made from it. execCommand decides for itself how many
+// elements it needs (one per block it crosses), so rather than predict them,
+// each selected piece of text is followed up to the innermost element carrying
+// a background colour, which is the one the highlight just set.
+function linkHighlight(range, link) {
+    var boundary = document.getElementsByClassName("ir-text")[0] || document.body;
+    var nodes = selectedTextNodes(range);
+    for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i].parentElement;
+        while (el && el !== boundary && !(el.style && el.style.backgroundColor)) {
+            el = el.parentElement;
+        }
+        if (el && el !== boundary) {
+            el.setAttribute("data-ir-extract", link);
+        }
+    }
+}
+
+
+// An extract made through the Add dialog has no note id until the dialog
+// saves it, so its highlight is marked with a placeholder that this swaps for
+// the id once it exists.
+function linkPendingExtract(placeholder, nid) {
+    var marked = document.querySelectorAll('[data-ir-extract="' + placeholder + '"]');
+    for (var i = 0; i < marked.length; i++) {
+        marked[i].setAttribute("data-ir-extract", String(nid));
+    }
+    return marked.length;
+}
+
+
+function highlight(bgColor, textColor, link) {
     if (!window.getSelection) {
         return;
     }
@@ -57,6 +116,10 @@ function highlight(bgColor, textColor) {
 
     document.execCommand("foreColor", false, textColor);
     document.execCommand("hiliteColor", false, bgColor);
+
+    if (link && sel.rangeCount) {
+        linkHighlight(sel.getRangeAt(0), link);
+    }
 
     if (editing) {
         // Leave a caret behind so typing can carry on; dropping every range

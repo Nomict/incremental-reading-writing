@@ -17,15 +17,17 @@
 # OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 # PERFORMANCE OF THIS SOFTWARE.
 
+import uuid
 from collections import defaultdict
 
 from anki.decks import DeckId
 from anki.notes import Note
-from aqt import mw
+from aqt import gui_hooks, mw
 from aqt.addcards import AddCards
 from aqt.editcurrent import EditCurrent
 from aqt.utils import getText, showInfo, showWarning, tooltip
 
+from .links import PENDING_PREFIX
 from .settings import SettingsManager
 from .util import fixImages, getField, setField
 
@@ -84,13 +86,20 @@ class TextManager:
         """Run script against the current card, unless the user is typing."""
         mw.web.eval(f"if (!{self._IS_TYPING_JS}) {{ {script} }}")
 
-    def highlight(self, bgColor=None, textColor=None):
+    def highlight(self, bgColor=None, textColor=None, link=None):
+        """Highlight the selection; link, if given, marks it as an extract's.
+
+        link is a note id, or a placeholder for one (see _editExtract). Both
+        are generated here, never user text, so they are safe to put in the
+        script as they are.
+        """
         if not bgColor:
             bgColor = self._settings["highlightBgColor"]
         if not textColor:
             textColor = self._settings["highlightTextColor"]
 
-        script = f"highlight('{bgColor}', '{textColor}')"
+        linkArg = f", '{link}'" if link else ""
+        script = f"highlight('{bgColor}', '{textColor}'{linkArg})"
         self._evalUnlessTyping(script)
         self.save()
 
@@ -196,14 +205,37 @@ class TextManager:
                     mw.readingManager.scheduler.answer(cards[0], SCHEDULE_EXTRACT)
 
         if highlight:
-            self.highlight(settings["extractBgColor"], settings["extractTextColor"])
+            # The note has been added by now, so it has its id: the highlight
+            # left behind in the source leads to it.
+            self.highlight(
+                settings["extractBgColor"],
+                settings["extractTextColor"],
+                link=str(newNote.id) if newNote.id else None,
+            )
 
         if settings["editSource"]:
             EditCurrent(mw)
 
     def _editExtract(self, note: Note, deckId: DeckId, settings: SettingsManager):
+        # The dialog adds its own copy of the note, in the background, after
+        # the button's click has been handled. So the highlight goes on at the
+        # click with a placeholder, and the placeholder is swapped for the id
+        # when the note actually arrives.
+        sourceNid = mw.reviewer.card.nid if mw.reviewer.card else None
+
         def onAdd():
-            self.highlight(settings["extractBgColor"], settings["extractTextColor"])
+            placeholder = PENDING_PREFIX + uuid.uuid4().hex
+            self.highlight(
+                settings["extractBgColor"],
+                settings["extractTextColor"],
+                link=placeholder,
+            )
+
+            def onNoteAdded(added: Note):
+                gui_hooks.add_cards_did_add_note.remove(onNoteAdded)
+                self._linkPendingExtract(sourceNid, placeholder, added.id)
+
+            gui_hooks.add_cards_did_add_note.append(onNoteAdded)
 
         addCards = AddCards(mw)
         addCards.set_note(note, deckId)
@@ -211,6 +243,27 @@ class TextManager:
 
         # Do not highlight immediately, but only after the card is added
         return False
+
+    def _linkPendingExtract(self, sourceNid, placeholder, nid):
+        """Point a highlight marked with a placeholder at the note it made.
+
+        Only while the source is still on screen: the reviewer may have moved
+        on while the dialog was open, and then the placeholder stays, linking
+        nowhere, which is no worse than no link.
+        """
+        card = mw.reviewer.card
+        if not nid or card is None or card.nid != sourceNid or mw.state != "review":
+            return
+
+        def callback(count):
+            if count:
+                self.save()
+
+        mw.web.evalWithCallback(
+            f"typeof linkPendingExtract === 'function'"
+            f" ? linkPendingExtract('{placeholder}', {int(nid)}) : 0",
+            callback,
+        )
 
     def _getTitle(self, note, did, title, settings):
         title, accepted = getText("Enter title", title="Extract Text", default=title)

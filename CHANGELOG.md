@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Extracts link back and forth with their source. The highlight left by an
+  extract shows a button to open the extracted note on hover (or Alt+click it),
+  and an extract shows an "Extracted from" link to its source note.
+- The table of contents and the shortcut legend can be resized by dragging the
+  edge facing the card (double-click the edge to reset). The width is remembered.
+
+### Changed
+- The table of contents and the shortcut legend are narrower and use smaller text.
+- The table of contents remembers whether it was collapsed.
+
+### Fixed
+- The shortcut legend, table of contents, scroll keys and text commands stopped
+  working after the first IR card of a session.
+- The arrow and page keys scrolled once for every IR card seen so far.
+- The table of contents stayed on screen after leaving IR cards.
+
 ## [4.13.0] - 2025-04-23
 
 ### Added
